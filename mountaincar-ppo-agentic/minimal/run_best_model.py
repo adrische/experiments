@@ -1,4 +1,4 @@
-"""Minimal stand-alone script: load the saved best PPO model and run it on MountainCarContinuous-v0."""
+"""Minimal stand-alone evaluator: load a selected PPO checkpoint and evaluate on MountainCarContinuous-v0."""
 
 from __future__ import annotations
 
@@ -12,6 +12,10 @@ import torch
 import torch.nn as nn
 from stable_baselines3 import PPO
 from stable_baselines3.common.policies import ActorCriticPolicy
+
+# Canonical held-out target evaluation grid (v0 = 0.0), used only to report final performance
+# after a checkpoint has been selected via validation.
+EVAL_X0 = np.linspace(-0.6, -0.4, 100, dtype=np.float64)
 
 
 class _MultiScaleStepActor(nn.Module):
@@ -90,24 +94,47 @@ def run_episode(model: PPO, env: gym.Env, x0: Optional[float] = None, seed: Opti
     return init_x, total_reward, length, bool(terminated)
 
 
+def evaluate_grid(model: PPO, env: gym.Env, x0_grid: np.ndarray = EVAL_X0) -> dict:
+    """Deterministic evaluation across x0_grid (v0 = 0.0) on unmodified MountainCarContinuous-v0."""
+    results = [run_episode(model, env, x0=float(x0), seed=i) for i, x0 in enumerate(x0_grid)]
+    rews = np.asarray([r[1] for r in results], dtype=np.float64)
+    lens = np.asarray([r[2] for r in results], dtype=np.int64)
+    succ = np.asarray([r[3] for r in results], dtype=bool)
+    return {
+        "n_episodes": int(len(x0_grid)),
+        "mean_reward": float(np.mean(rews)),
+        "std_reward": float(np.std(rews)),
+        "min_reward": float(np.min(rews)),
+        "max_reward": float(np.max(rews)),
+        "success_rate": float(np.mean(succ)),
+        "timeout_count": int(np.sum(~succ)),
+        "mean_length": float(np.mean(lens)),
+        "min_length": int(np.min(lens)),
+        "max_length": int(np.max(lens)),
+    }
+
+
 def main() -> None:
     default_model = Path(__file__).resolve().parent / "models" / "best_r3_10m.zip"
-    parser = argparse.ArgumentParser(description="Load and apply the saved best MountainCarContinuous PPO model.")
+    parser = argparse.ArgumentParser(description="Load and evaluate a selected MountainCarContinuous PPO checkpoint.")
     parser.add_argument("--model", type=Path, default=default_model, help="Path to saved .zip checkpoint")
     parser.add_argument("--seed", type=int, default=None, help="Optional env reset seed for single-episode mode")
     parser.add_argument("--render", action="store_true", help="Render single-episode rollout")
-    parser.add_argument("--grid", action="store_true", help="Run across canonical 100-point x0 grid in [-0.6, -0.4]")
+    parser.add_argument("--grid", action="store_true", help="Evaluate on the canonical 100-pt target grid EVAL_X0")
     args = parser.parse_args()
 
+    torch.set_num_threads(1)
     model = PPO.load(args.model, device="cpu", custom_objects={"policy_class": MultiScaleStepPolicy})
     env = gym.make("MountainCarContinuous-v0", render_mode="human" if args.render else None)
     try:
         if args.grid:
-            res = [run_episode(model, env, x0=float(x0), seed=i) for i, x0 in enumerate(np.linspace(-0.6, -0.4, 100))]
-            rews = [r[1] for r in res]
-            lens = [r[2] for r in res]
-            succ = [r[3] for r in res]
-            print(f"Grid (N=100): mean_reward={np.mean(rews):.4f} | success={np.mean(succ)*100:.1f}% | mean_length={np.mean(lens):.1f} [{min(lens)}..{max(lens)}]")
+            m = evaluate_grid(model, env, EVAL_X0)
+            print(
+                f"Grid (N={m['n_episodes']}): mean_reward={m['mean_reward']:.4f} "
+                f"(std={m['std_reward']:.4f}, min={m['min_reward']:.4f}, max={m['max_reward']:.4f}) | "
+                f"success={m['success_rate']*100:.1f}% (timeouts={m['timeout_count']}) | "
+                f"mean_length={m['mean_length']:.1f} [{m['min_length']}..{m['max_length']}]"
+            )
         else:
             x0, rew, length, ok = run_episode(model, env, seed=args.seed)
             print(f"Episode: init_x={x0:.4f} | reward={rew:.4f} | length={length} | success={ok}")
