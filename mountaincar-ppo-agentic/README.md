@@ -36,7 +36,7 @@ Ablation:
 - Others WIP. 
 - Ablation of all combinations of all methods probably not realistic.
 
-Preliminary ablation results: [LEAVE_ONE_OUT_RESULTS.md](/experiments/mountaincar-ppo-agentic/ablation/LEAVE_ONE_OUT_RESULTS.md)
+Preliminary ablation results: [LEAVE_ONE_OUT_RESULTS.md](/mountaincar-ppo-agentic/ablation/LEAVE_ONE_OUT_RESULTS.md)
 - Most modifications relevant either to reward or trajectory length
 - Silu instead of tanh critic could be left out (only impact on training stability at training end "final" checkpoint)
 
@@ -56,7 +56,7 @@ Preliminary ideas to test for applicability across environments:
 
 Files:
 
-[/minimal](/experiments/mountaincar-ppo-agentic/minimal): minimum files for training & evaluation of best model (AI + human review, reproduction)
+[/minimal](/mountaincar-ppo-agentic/minimal): minimum files for training & evaluation of best model (AI + human review, reproduction)
 
 `python standalone_best_ppo.py --preset 4.5m --seeds 0 1 2 --out-dir models`
 
@@ -82,4 +82,4 @@ Files:
 Grid (N=100): mean_reward=99.4190 (std=0.0498, min=99.3056, max=99.4995) | success=100.0% (timeouts=0) | mean_length=658.2 [565..823]
 ```
 
-[/ablation](/experiments/mountaincar-ppo-agentic/ablation/): ablation study scripts + results (AI + few spot checks)
+[/ablation](/mountaincar-ppo-agentic/ablation/): ablation study scripts + results (AI + few spot checks)
